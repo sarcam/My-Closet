@@ -4,3 +4,15 @@
 renders/
 node_modules/
 pruebas/
+*.MP4
+*.MOV
+*.m4a
+*.mp3
+!brand/voz/*.mp3
+videos/*/raw/
+videos/*/proxy/
+videos/*/work/
+videos/*/music/
+videos/*/export/
+videos/*/overlay/.hyperframes/
+videos/*/overlay/renders/
