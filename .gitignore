@@ -16,3 +16,5 @@ videos/*/music/
 videos/*/export/
 videos/*/overlay/.hyperframes/
 videos/*/overlay/renders/
+videos/*/comp/.hyperframes/
+videos/*/audio/
