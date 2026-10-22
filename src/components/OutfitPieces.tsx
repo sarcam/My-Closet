@@ -4,7 +4,7 @@ import type { Garment } from '../lib/types';
 import { theme } from './ui';
 
 /** Miniaturas de las prendas de un look, en orden de arriba a abajo. */
-const ORDER: Garment['category'][] = ['outerwear', 'top', 'dress', 'bottom', 'shoes', 'accessory'];
+const ORDER: Garment['category'][] = ['outerwear', 'top', 'dress', 'bottom', 'socks', 'shoes', 'accessory'];
 
 export function OutfitPieces({ garments, size = 84 }: { garments: Garment[]; size?: number }) {
   const sorted = [...garments].sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category));

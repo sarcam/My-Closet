@@ -33,7 +33,7 @@ export default function ClosetScreen() {
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>Tu clóset está vacío</Text>
           <Text style={styles.emptyText}>
-            Toma fotos de tus prendas (idealmente sobre un fondo liso o colgadas) para empezar a armar combinaciones.
+            Toma fotos de tus prendas o sube una foto de un outfit completo: detecto cada prenda y la etiqueto por ti.
           </Text>
         </View>
       ) : (
@@ -63,7 +63,8 @@ export default function ClosetScreen() {
       )}
 
       <View style={styles.fab}>
-        <Button title="+ Agregar prenda" onPress={() => router.push('/garment/edit')} />
+        <Button title="+ Prenda" style={{ flex: 1 }} onPress={() => router.push('/garment/edit')} />
+        <Button title="📸 Desde outfit" style={{ flex: 1 }} onPress={() => router.push('/garment/outfit')} />
       </View>
     </View>
   );
@@ -79,5 +80,5 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyTitle: { fontSize: 20, fontWeight: '700', color: theme.ink, marginBottom: 8 },
   emptyText: { fontSize: 15, color: theme.muted, textAlign: 'center', lineHeight: 21 },
-  fab: { position: 'absolute', left: 16, right: 16, bottom: 16 },
+  fab: { position: 'absolute', left: 16, right: 16, bottom: 16, flexDirection: 'row', gap: 10 },
 });

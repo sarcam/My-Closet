@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Button, Chip, Row, Section, theme } from '../../components/ui';
+import { analyzePhoto, cutoutGarment, type DetectedItem } from '../../lib/api';
 import { CATEGORIES, COLORS, SEASONS, STYLES, WARMTH } from '../../lib/catalog';
 import { confirm, notify } from '../../lib/dialog';
-import { pickImage, uploadImage } from '../../lib/images';
+import { deleteImages, pickImage, signedUrls, uploadImage } from '../../lib/images';
 import { useStore } from '../../lib/store';
 import type { Category, Season, Style, Warmth } from '../../lib/types';
 
@@ -12,10 +13,13 @@ const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x
 
 export default function EditGarment() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { garments, saveGarment, removeGarment } = useStore();
+  const { garments, saveGarment, removeGarment, markWorn } = useStore();
   const existing = garments.find((g) => g.id === id);
 
   const [imageUri, setImageUri] = useState(existing?.imageUri);
+  const [imagePath, setImagePath] = useState(existing?.imagePath);
+  const [originalPath, setOriginalPath] = useState(existing?.originalPath);
+  const [description, setDescription] = useState('');
   const [name, setName] = useState(existing?.name ?? '');
   const [category, setCategory] = useState<Category>(existing?.category ?? 'top');
   const [color, setColor] = useState(existing?.color ?? 'black');
@@ -23,26 +27,98 @@ export default function EditGarment() {
   const [seasons, setSeasons] = useState<Season[]>(existing?.seasons ?? []);
   const [warmth, setWarmth] = useState<Warmth>(existing?.warmth ?? 2);
   const [favorite, setFavorite] = useState(existing?.favorite ?? false);
+  const [busy, setBusy] = useState<string>();
+  const [aiNote, setAiNote] = useState<string>();
   const [saving, setSaving] = useState(false);
+
+  // Fotos subidas en esta pantalla: si sales sin guardar, se borran.
+  const uploaded = useRef(new Set<string>());
+  const saved = useRef(false);
+  useEffect(
+    () => () => {
+      if (!saved.current) deleteImages([...uploaded.current]);
+    },
+    [],
+  );
+
+  const applyDetection = (item: DetectedItem) => {
+    setName(item.name);
+    setCategory(item.category);
+    setColor(item.color);
+    setStyles(item.styles.length ? item.styles : ['casual']);
+    setSeasons(item.seasons);
+    setWarmth(item.warmth);
+    setDescription(item.description);
+  };
+
+  const detect = async (path: string) => {
+    setBusy('Detectando la prenda…');
+    setAiNote(undefined);
+    try {
+      const [item] = await analyzePhoto(path, 'single');
+      applyDetection(item);
+      setAiNote('✨ Completé los datos automáticamente. Revísalos antes de guardar.');
+    } catch (e) {
+      setAiNote(`No pude detectar la prenda automáticamente: ${(e as Error).message}`);
+    } finally {
+      setBusy(undefined);
+    }
+  };
 
   const choosePhoto = async (source: 'camera' | 'library') => {
     try {
       const uri = await pickImage(source);
-      if (uri) setImageUri(uri);
+      if (!uri) return;
+      setImageUri(uri);
+      setBusy('Subiendo foto…');
+      const path = await uploadImage(uri, 'garment');
+      uploaded.current.add(path);
+      setImagePath(path);
+      setOriginalPath(undefined);
+      if (!existing) await detect(path);
     } catch (e) {
       notify('Foto', (e as Error).message);
+    } finally {
+      setBusy(undefined);
     }
   };
 
+  const cutout = async () => {
+    const source = originalPath ?? imagePath;
+    if (!source) return;
+    setBusy('Recortando la prenda… (puede tardar hasta un minuto)');
+    try {
+      const path = await cutoutGarment(source, description || `${name}, ${category}, color ${color}`);
+      uploaded.current.add(path);
+      const urls = await signedUrls([path]);
+      if (imagePath && imagePath !== source && uploaded.current.has(imagePath)) deleteImages([imagePath]);
+      setOriginalPath(source);
+      setImagePath(path);
+      setImageUri(urls.get(path));
+    } catch (e) {
+      notify('No se pudo recortar', (e as Error).message);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const useOriginal = async () => {
+    if (!originalPath) return;
+    const urls = await signedUrls([originalPath]);
+    if (imagePath && uploaded.current.has(imagePath)) deleteImages([imagePath]);
+    setImagePath(originalPath);
+    setOriginalPath(undefined);
+    setImageUri(urls.get(originalPath));
+  };
+
   const save = async () => {
-    if (!imageUri) return notify('Falta la foto', 'Agrega una foto de la prenda.');
+    if (!imagePath) return notify('Falta la foto', 'Agrega una foto de la prenda.');
     setSaving(true);
     try {
-      const imagePath =
-        existing && imageUri === existing.imageUri ? existing.imagePath : await uploadImage(imageUri, 'garment');
       await saveGarment(
         {
           imagePath,
+          originalPath,
           name: name.trim() || CATEGORIES.find((c) => c.key === category)!.label,
           category,
           color,
@@ -53,6 +129,8 @@ export default function EditGarment() {
         },
         existing?.id,
       );
+      saved.current = true;
+      deleteImages([...uploaded.current].filter((p) => p !== imagePath && p !== originalPath));
       router.back();
     } catch (e) {
       notify('No se pudo guardar', (e as Error).message);
@@ -76,11 +154,17 @@ export default function EditGarment() {
       contentContainerStyle={{ padding: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' }}
       keyboardShouldPersistTaps="handled"
     >
-      <Pressable onPress={() => choosePhoto('library')} style={styles.photo}>
+      <Pressable onPress={() => choosePhoto('library')} style={styles.photo} disabled={!!busy}>
         {imageUri ? (
           <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
         ) : (
           <Text style={{ color: theme.muted }}>Toca para elegir una foto</Text>
+        )}
+        {busy && (
+          <View style={styles.busy}>
+            <ActivityIndicator color="#fff" />
+            <Text style={styles.busyText}>{busy}</Text>
+          </View>
         )}
       </Pressable>
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
@@ -92,11 +176,27 @@ export default function EditGarment() {
           variant="secondary"
           style={{ flex: 1 }}
           onPress={() => choosePhoto('library')}
+          disabled={!!busy}
         />
       </View>
-      <Text style={styles.hint}>
-        Para la prueba virtual funciona mejor una foto de la prenda sola, de frente, sobre fondo liso o colgada.
-      </Text>
+      {imagePath && (
+        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+          <Button title="✨ Recortar fondo" variant="secondary" style={{ flex: 1 }} onPress={cutout} disabled={!!busy} />
+          {originalPath ? (
+            <Button title="Usar foto original" variant="secondary" style={{ flex: 1 }} onPress={useOriginal} disabled={!!busy} />
+          ) : (
+            <Button title="🔍 Detectar con IA" variant="secondary" style={{ flex: 1 }} onPress={() => detect(imagePath)} disabled={!!busy} />
+          )}
+        </View>
+      )}
+      {aiNote ? (
+        <Text style={styles.hint}>{aiNote}</Text>
+      ) : (
+        <Text style={styles.hint}>
+          Sube la foto y la IA llena los datos sola. «Recortar fondo» crea una foto limpia tipo catálogo, ideal para la
+          prueba virtual; siempre puedes volver a la original.
+        </Text>
+      )}
 
       <Section title="Nombre">
         <TextInput
@@ -161,8 +261,25 @@ export default function EditGarment() {
         <Switch value={favorite} onValueChange={setFavorite} />
       </View>
 
-      <Button title="Guardar" onPress={save} loading={saving} />
-      {existing && <Button title="Eliminar prenda" variant="danger" onPress={remove} style={{ marginTop: 12 }} />}
+      <Button title="Guardar" onPress={save} loading={saving} disabled={!!busy} />
+      {existing && (
+        <>
+          <Button
+            title="Lo usé hoy ✓"
+            variant="secondary"
+            style={{ marginTop: 12 }}
+            onPress={async () => {
+              try {
+                await markWorn([existing.id]);
+                notify('Listo', 'Quedó registrado en tus estadísticas.');
+              } catch (e) {
+                notify('No se pudo guardar', (e as Error).message);
+              }
+            }}
+          />
+          <Button title="Eliminar prenda" variant="danger" onPress={remove} style={{ marginTop: 12 }} />
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -178,6 +295,19 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   hint: { color: theme.muted, fontSize: 13, marginBottom: 20, lineHeight: 18 },
+  busy: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(31,27,22,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 24,
+  },
+  busyText: { color: '#fff', fontSize: 15, textAlign: 'center' },
   input: {
     backgroundColor: theme.card,
     borderWidth: 1,

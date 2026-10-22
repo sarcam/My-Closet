@@ -1,5 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import OpenAI, { toFile } from 'openai';
+import { authenticate, BUCKET, download, handle, HttpError, json, upload } from '../server/common';
 
 /**
  * POST /api/tryon  { lookId }
@@ -10,8 +10,6 @@ import OpenAI, { toFile } from 'openai';
  * reglas RLS garantizan que solo accede a sus propios datos.
  */
 
-const BUCKET = 'closet';
-
 type GarmentRow = { id: string; image_path: string; name: string; category: string; color: string };
 type Photo = { bytes: Buffer; label: string; category?: string };
 
@@ -21,82 +19,47 @@ const CATEGORY_EN: Record<string, string> = {
   dress: 'dress or jumpsuit',
   outerwear: 'outer layer (jacket, coat or blazer) worn over the top',
   shoes: 'shoes',
+  socks: 'socks',
   accessory: 'accessory',
 };
 
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+export const POST = handle(async (request) => {
+  const { db, user } = await authenticate(request);
 
-export async function POST(request: Request): Promise<Response> {
-  try {
-    const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-    const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !anonKey) return json(500, { error: 'Faltan las variables de Supabase en el servidor.' });
+  const { lookId } = (await request.json().catch(() => ({}))) as { lookId?: string };
+  if (!lookId) throw new HttpError(400, 'Falta lookId.');
 
-    const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
-    if (!token) return json(401, { error: 'Falta la sesión.' });
+  const { data: look, error: lookError } = await db.from('looks').select('*').eq('id', lookId).single();
+  if (lookError || !look) throw new HttpError(404, 'No encontré ese look.');
 
-    const db = createClient(url, anonKey, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: auth, error: authError } = await db.auth.getUser(token);
-    if (authError || !auth.user) return json(401, { error: 'Sesión inválida. Vuelve a iniciar sesión.' });
+  const [{ data: garments }, { data: profile }] = await Promise.all([
+    db.from('garments').select('id, image_path, name, category, color').in('id', look.garment_ids),
+    db.from('profiles').select('photo_path').maybeSingle(),
+  ]);
+  if (!profile?.photo_path) throw new HttpError(400, 'Primero sube tu foto en la pestaña "Mi foto".');
+  if (!garments?.length) throw new HttpError(400, 'El look no tiene prendas.');
 
-    // Evita que cualquiera que se registre gaste tus créditos de OpenAI.
-    const allowed = (process.env.ALLOWED_EMAILS ?? '')
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-    if (!allowed.includes((auth.user.email ?? '').toLowerCase())) {
-      return json(403, { error: 'Tu correo no está autorizado para la prueba virtual (revisa ALLOWED_EMAILS).' });
-    }
+  const person = await download(db, profile.photo_path);
+  const photos: Photo[] = await Promise.all(
+    (garments as GarmentRow[]).map(async (g) => ({
+      bytes: await download(db, g.image_path),
+      label: `${g.name} — ${CATEGORY_EN[g.category] ?? g.category}`,
+      category: g.category,
+    })),
+  );
 
-    const { lookId } = (await request.json().catch(() => ({}))) as { lookId?: string };
-    if (!lookId) return json(400, { error: 'Falta lookId.' });
+  const provider = (process.env.TRYON_PROVIDER ?? 'openai').toLowerCase();
+  const result = provider === 'fashn' ? await tryOnFashn(person, photos) : await tryOnOpenAI(person, photos);
 
-    const { data: look, error: lookError } = await db.from('looks').select('*').eq('id', lookId).single();
-    if (lookError || !look) return json(404, { error: 'No encontré ese look.' });
+  const path = `${user.id}/tryon-${Date.now()}.png`;
+  await upload(db, path, result, 'image/png');
 
-    const [{ data: garments }, { data: profile }] = await Promise.all([
-      db.from('garments').select('id, image_path, name, category, color').in('id', look.garment_ids),
-      db.from('profiles').select('photo_path').maybeSingle(),
-    ]);
-    if (!profile?.photo_path) return json(400, { error: 'Primero sube tu foto en la pestaña "Mi foto".' });
-    if (!garments?.length) return json(400, { error: 'El look no tiene prendas.' });
+  const { error: updError } = await db.from('looks').update({ tryon_path: path }).eq('id', lookId);
+  if (updError) throw new Error(updError.message);
+  if (look.tryon_path) await db.storage.from(BUCKET).remove([look.tryon_path]);
 
-    const person = await download(db, profile.photo_path);
-    const photos: Photo[] = await Promise.all(
-      (garments as GarmentRow[]).map(async (g) => ({
-        bytes: await download(db, g.image_path),
-        label: `${g.name} — ${CATEGORY_EN[g.category] ?? g.category}`,
-        category: g.category,
-      })),
-    );
-
-    const provider = (process.env.TRYON_PROVIDER ?? 'openai').toLowerCase();
-    const result = provider === 'fashn' ? await tryOnFashn(person, photos) : await tryOnOpenAI(person, photos);
-
-    const path = `${auth.user.id}/tryon-${Date.now()}.png`;
-    const { error: upError } = await db.storage.from(BUCKET).upload(path, result, { contentType: 'image/png' });
-    if (upError) throw new Error(`No se pudo guardar la imagen: ${upError.message}`);
-
-    const { error: updError } = await db.from('looks').update({ tryon_path: path }).eq('id', lookId);
-    if (updError) throw new Error(updError.message);
-    if (look.tryon_path) await db.storage.from(BUCKET).remove([look.tryon_path]);
-
-    return json(200, { tryonPath: path });
-  } catch (e) {
-    console.error(e);
-    return json(500, { error: (e as Error).message || 'Error inesperado en la prueba virtual.' });
-  }
-}
-
-async function download(db: SupabaseClient, path: string): Promise<Buffer> {
-  const { data, error } = await db.storage.from(BUCKET).download(path);
-  if (error || !data) throw new Error(`No pude leer la foto ${path}`);
-  return Buffer.from(await data.arrayBuffer());
-}
+  return json(200, { tryonPath: path });
+});
 
 // ---------- OpenAI (ChatGPT) ----------
 

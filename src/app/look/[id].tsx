@@ -6,7 +6,7 @@ import { Button, theme } from '../../components/ui';
 import { eventDef } from '../../lib/catalog';
 import { confirm, notify } from '../../lib/dialog';
 import { useStore } from '../../lib/store';
-import { requestTryOn } from '../../lib/tryon';
+import { requestTryOn } from '../../lib/api';
 
 export default function LookScreen() {
   const { id, tryon } = useLocalSearchParams<{ id: string; tryon?: string }>();

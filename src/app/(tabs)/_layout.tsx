@@ -21,6 +21,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Mi clóset', tabBarIcon: icon('👚') }} />
       <Tabs.Screen name="combine" options={{ title: 'Combinar', tabBarIcon: icon('✨') }} />
       <Tabs.Screen name="looks" options={{ title: 'Looks', tabBarIcon: icon('📸') }} />
+      <Tabs.Screen name="stats" options={{ title: 'Estadísticas', tabBarIcon: icon('📊') }} />
       <Tabs.Screen name="profile" options={{ title: 'Mi foto', tabBarIcon: icon('🙂') }} />
     </Tabs>
   );

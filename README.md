@@ -8,9 +8,10 @@ Funciona en el navegador del **computador** y del **celular**, con los mismos da
 
 | Pestaña | Para qué |
 | --- | --- |
-| **Mi clóset** | Sube fotos de tus prendas y etiquétalas: tipo, color, ocasiones (casual, oficina, formal, fiesta, deporte, playa), temporada y nivel de abrigo. |
+| **Mi clóset** | Sube la foto de una prenda y la IA la etiqueta sola (tipo, color, ocasiones, temporada, abrigo). Con «Desde outfit» subes una foto tuya de cuerpo entero y detecta cada prenda por separado, de arriba a abajo: cada capa superior (abrigo, suéter, camisa debajo), la parte inferior, las medias, los zapatos y los accesorios. «Recortar fondo» crea una foto limpia tipo catálogo. |
 | **Combinar** | Eliges a dónde vas y el día. La app consulta el pronóstico de tu ubicación (Open-Meteo, gratis) y te propone hasta 5 looks distintos, explicando por qué. |
 | **Looks** | Tus combinaciones guardadas, con la imagen de la prueba virtual. "Lo usé hoy" evita que te repita las mismas prendas. |
+| **Estadísticas** | Qué prendas usas más, cuáles nunca, la ropa abandonada (más de 90 días sin usar) y la distribución por tipo y color. |
 | **Mi foto** | Tu foto de cuerpo completo para la prueba virtual y tu cuenta. |
 
 ### Cómo decide las combinaciones
@@ -22,6 +23,12 @@ Funciona en el navegador del **computador** y del **celular**, con los mismos da
 - **Temporada**: se detecta por fecha y hemisferio. Cerca del ecuador (Colombia, por ejemplo) manda solo la temperatura. Puedes forzar una temporada, por ejemplo para preparar la maleta de un viaje.
 - **Color**: premia paletas neutras, un solo color de acento o pares que combinan, y penaliza tres colores fuertes juntos.
 - **Rotación**: da puntos a tus favoritas y baja lo que usaste en los últimos 3 días.
+
+### Detección automática y recorte de prendas
+
+- `api/analyze.ts` envía la foto a un modelo de visión de OpenAI (`gpt-5.4-mini` por defecto, configurable con `OPENAI_VISION_MODEL`). La respuesta usa un esquema estricto con las mismas categorías, colores y ocasiones de la app, y sirve para prellenar el formulario.
+- `api/cutout.ts` genera con `gpt-image-2` una foto limpia de la prenda sobre fondo blanco, ya sea de una foto suelta o extrayéndola de un outfit. La foto original se conserva y siempre puedes volver a ella.
+- Cada «Lo usé hoy» queda en la tabla `wear_log`, que es la base de las estadísticas.
 
 ### Prueba virtual ("cómo me vería")
 

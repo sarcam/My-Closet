@@ -5,6 +5,7 @@ export const CATEGORIES: { key: Category; label: string; emoji: string }[] = [
   { key: 'bottom', label: 'Parte inferior', emoji: '👖' },
   { key: 'dress', label: 'Vestido / Enterizo', emoji: '👗' },
   { key: 'outerwear', label: 'Abrigo / Chaqueta', emoji: '🧥' },
+  { key: 'socks', label: 'Medias', emoji: '🧦' },
   { key: 'shoes', label: 'Zapatos', emoji: '👟' },
   { key: 'accessory', label: 'Accesorio', emoji: '👜' },
 ];

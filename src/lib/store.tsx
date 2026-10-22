@@ -1,12 +1,14 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { deleteImages, signedUrls } from './images';
+import type { Wear } from './stats';
 import { supabase } from './supabase';
 import type { EventType, Garment, Profile, SavedLook } from './types';
 
 type GarmentRow = {
   id: string;
   image_path: string;
+  original_path: string | null;
   name: string;
   category: Garment['category'];
   color: string;
@@ -31,6 +33,7 @@ const toGarment = (r: GarmentRow, urls: Map<string, string>): Garment => ({
   id: r.id,
   imagePath: r.image_path,
   imageUri: urls.get(r.image_path) ?? '',
+  originalPath: r.original_path ?? undefined,
   name: r.name,
   category: r.category,
   color: r.color,
@@ -64,6 +67,8 @@ type Store = {
   garments: Garment[];
   looks: SavedLook[];
   profile: Profile;
+  /** Historial de uso (un registro por prenda y día). */
+  wears: Wear[];
   saveGarment: (input: GarmentInput, id?: string) => Promise<void>;
   removeGarment: (id: string) => Promise<void>;
   createLook: (garmentIds: string[], event: EventType) => Promise<string>;
@@ -81,12 +86,18 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
   return res.data;
 }
 
+/** Fecha local en formato YYYY-MM-DD. */
+export const todayISO = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 async function fetchUserData() {
-  const [g, l, p] = await Promise.all([
+  const [g, l, p, w] = await Promise.all([
     supabase.from('garments').select('*').order('created_at', { ascending: false }),
     supabase.from('looks').select('*').order('created_at', { ascending: false }),
     supabase.from('profiles').select('photo_path').maybeSingle(),
+    supabase.from('wear_log').select('garment_id, worn_on'),
   ]);
+  const wRows = check(w) as { garment_id: string; worn_on: string }[];
   const gRows = check(g) as GarmentRow[];
   const lRows = check(l) as LookRow[];
   const photoPath = (check(p) as { photo_path: string | null } | null)?.photo_path ?? undefined;
@@ -99,6 +110,7 @@ async function fetchUserData() {
     garments: gRows.map((r) => toGarment(r, urls)),
     looks: lRows.map((r) => toLook(r, urls)),
     profile: { photoPath, photoUri: photoPath ? urls.get(photoPath) : undefined } as Profile,
+    wears: wRows.map((r) => ({ garmentId: r.garment_id, wornOn: r.worn_on })),
   };
 }
 
@@ -109,6 +121,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [garments, setGarments] = useState<Garment[]>([]);
   const [looks, setLooks] = useState<SavedLook[]>([]);
   const [profile, setProfile] = useState<Profile>({});
+  const [wears, setWears] = useState<Wear[]>([]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -121,6 +134,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setGarments([]);
         setLooks([]);
         setProfile({});
+        setWears([]);
         setReady(false);
       }
     });
@@ -136,23 +150,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setGarments(d.garments);
         setLooks(d.looks);
         setProfile(d.profile);
+        setWears(d.wears);
       })
       .catch((e) => console.warn('No se pudieron cargar los datos', e))
       .finally(() => setReady(true));
   }, [userId]);
 
-  const store = useMemo<Store>(
-    () => ({
+  const store = useMemo<Store>(() => {
+    /** Una foto de outfit puede ser el original de varias prendas: no la borres si otra la usa. */
+    const sharedPath = (path: string | undefined, exceptId: string) =>
+      !!path && garments.some((g) => g.id !== exceptId && (g.imagePath === path || g.originalPath === path));
+
+    return {
       session,
       authReady,
       ready,
       garments,
       looks,
       profile,
+      wears,
 
       saveGarment: async (input, id) => {
         const row = {
           image_path: input.imagePath,
+          original_path: input.originalPath ?? null,
           name: input.name,
           category: input.category,
           color: input.color,
@@ -170,7 +191,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const urls = await signedUrls([saved.image_path]);
         const garment = toGarment(saved, urls);
         setGarments((gs) => (old ? gs.map((g) => (g.id === id ? garment : g)) : [garment, ...gs]));
-        if (old && old.imagePath !== input.imagePath) deleteImages([old.imagePath]);
+        if (old) {
+          const keep = new Set([input.imagePath, input.originalPath]);
+          deleteImages([old.imagePath, old.originalPath].filter((p) => !keep.has(p) && !sharedPath(p, old.id)));
+        }
       },
 
       removeGarment: async (id) => {
@@ -178,7 +202,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const affected = looks.filter((l) => l.garmentIds.includes(id));
         if (affected.length) check(await supabase.from('looks').delete().in('id', affected.map((l) => l.id)));
         check(await supabase.from('garments').delete().eq('id', id));
-        deleteImages([g?.imagePath, ...affected.map((l) => l.tryOnPath)]);
+        deleteImages([
+          g?.imagePath,
+          g?.originalPath && !sharedPath(g.originalPath, id) ? g.originalPath : undefined,
+          ...affected.map((l) => l.tryOnPath),
+        ]);
         setGarments((gs) => gs.filter((x) => x.id !== id));
         setLooks((ls) => ls.filter((l) => !l.garmentIds.includes(id)));
       },
@@ -206,8 +234,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       markWorn: async (ids) => {
         const now = new Date();
+        const day = todayISO(now);
+        check(
+          await supabase
+            .from('wear_log')
+            .upsert(
+              ids.map((id) => ({ garment_id: id, worn_on: day })),
+              { onConflict: 'garment_id,worn_on', ignoreDuplicates: true },
+            ),
+        );
         check(await supabase.from('garments').update({ last_worn_at: now.toISOString() }).in('id', ids));
         setGarments((gs) => gs.map((g) => (ids.includes(g.id) ? { ...g, lastWornAt: now.getTime() } : g)));
+        setWears((ws) => [
+          ...ws.filter((w) => !(w.wornOn === day && ids.includes(w.garmentId))),
+          ...ids.map((garmentId) => ({ garmentId, wornOn: day })),
+        ]);
       },
 
       setProfilePhoto: async (path) => {
@@ -224,9 +265,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await supabase.auth.signOut();
       },
-    }),
-    [session, authReady, ready, garments, looks, profile, userId],
-  );
+    };
+  }, [session, authReady, ready, garments, looks, profile, wears, userId]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

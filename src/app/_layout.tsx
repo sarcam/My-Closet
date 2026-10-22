@@ -27,6 +27,7 @@ function RootStack() {
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Mi Clóset' }} />
         <Stack.Screen name="garment/edit" options={{ title: 'Prenda', presentation: 'modal' }} />
+        <Stack.Screen name="garment/outfit" options={{ title: 'Agregar desde outfit', presentation: 'modal' }} />
         <Stack.Screen name="look/[id]" options={{ title: 'Look' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>

@@ -1,4 +1,4 @@
-export type Category = 'top' | 'bottom' | 'dress' | 'outerwear' | 'shoes' | 'accessory';
+export type Category = 'top' | 'bottom' | 'dress' | 'outerwear' | 'socks' | 'shoes' | 'accessory';
 
 export type Style = 'casual' | 'business' | 'formal' | 'party' | 'sport' | 'beach';
 
@@ -13,6 +13,8 @@ export type Garment = {
   imagePath: string;
   /** URL firmada temporal para mostrar la foto. */
   imageUri: string;
+  /** Foto original (sin recortar, o del outfit completo) si la principal es un recorte. */
+  originalPath?: string;
   name: string;
   category: Category;
   color: string;
