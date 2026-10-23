@@ -36,7 +36,7 @@ export const POST = handle(async (request) => {
     db.from('garments').select('id, image_path, name, category, color').in('id', look.garment_ids),
     db.from('profiles').select('photo_path').maybeSingle(),
   ]);
-  if (!profile?.photo_path) throw new HttpError(400, 'Primero sube tu foto en la pestaña "Mi foto".');
+  if (!profile?.photo_path) throw new HttpError(400, 'Primero sube tu foto en la pestaña "Mi perfil".');
   if (!garments?.length) throw new HttpError(400, 'El look no tiene prendas.');
 
   const person = await download(db, profile.photo_path);

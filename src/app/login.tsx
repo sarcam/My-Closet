@@ -1,25 +1,24 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, theme } from '../components/ui';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button, Icon, Note, text, theme } from '../components/ui';
+import { friendlyError } from '../lib/authErrors';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 
-/** Traduce los errores más comunes de Supabase Auth. */
-function friendlyError(message: string): string {
-  if (/after \d+ seconds|rate limit/i.test(message))
-    return 'Espera un minuto antes de intentarlo de nuevo. Si ya creaste la cuenta, toca «Ya tengo cuenta» y entra.';
-  if (/invalid login credentials/i.test(message)) return 'Correo o contraseña incorrectos.';
-  if (/email not confirmed/i.test(message)) return 'Confirma tu correo con el enlace que te enviamos y vuelve a intentarlo.';
-  if (/already registered|already exists/i.test(message)) return 'Ese correo ya tiene cuenta. Toca «Ya tengo cuenta» y entra.';
-  if (/password should be at least/i.test(message)) return 'La contraseña debe tener al menos 6 caracteres.';
-  return message;
-}
+type Mode = 'signin' | 'signup' | 'reset';
+
+const redirectTo = () => (Platform.OS === 'web' ? window.location.origin : undefined);
 
 export default function LoginScreen() {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
+
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    setMessage(undefined);
+  };
 
   const submit = async () => {
     setLoading(true);
@@ -28,96 +27,127 @@ export default function LoginScreen() {
       if (mode === 'signin') {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
-      } else {
+      } else if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: Platform.OS === 'web' ? { emailRedirectTo: window.location.origin } : undefined,
+          options: redirectTo() ? { emailRedirectTo: redirectTo() } : undefined,
         });
         if (error) throw error;
         if (!data.session) {
           setMode('signin');
-          setMessage('Cuenta creada. Te enviamos un correo para confirmarla; ábrelo y luego entra aquí.');
+          setMessage({ text: 'Cuenta creada. Te enviamos un correo para confirmarla; ábrelo y luego entra aquí.' });
         }
+      } else {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirectTo() });
+        if (error) throw error;
+        setMode('signin');
+        setMessage({ text: 'Si ese correo tiene cuenta, te llegará un enlace para crear una contraseña nueva.' });
       }
     } catch (e) {
-      const msg = friendlyError((e as Error).message);
-      if (Platform.OS === 'web') setMessage(msg);
-      else Alert.alert('No se pudo continuar', msg);
+      setMessage({ text: friendlyError((e as Error).message), error: true });
     } finally {
       setLoading(false);
     }
   };
 
+  const valid = !!email.trim() && (mode === 'reset' || password.length >= 6);
+  const cta = { signin: 'Entrar', signup: 'Crear cuenta', reset: 'Enviar enlace' }[mode];
+
   return (
     <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.card}>
-        <Text style={styles.logo}>👚</Text>
-        <Text style={styles.title}>Mi Clóset</Text>
-        <Text style={styles.subtitle}>Tu ropa, tus looks y cómo te quedan, en el celular y en el computador.</Text>
-
-        {!supabaseConfigured && (
-          <Text style={styles.error}>
-            Falta configurar Supabase (EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY).
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={styles.card}>
+          <View style={styles.logo}>
+            <Icon name="shirt-outline" size={30} color={theme.highlight} />
+          </View>
+          <Text style={[text.h1, { textAlign: 'center' }]}>Mi Clóset</Text>
+          <Text style={[text.muted, { textAlign: 'center', marginBottom: 12 }]}>
+            Tu clóset, tu estilista y tu prueba virtual, en el celular y en el computador.
           </Text>
-        )}
 
-        <TextInput
-          value={email}
-          onChangeText={setEmail}
-          placeholder="Correo"
-          placeholderTextColor={theme.muted}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          style={styles.input}
-        />
-        <TextInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Contraseña (mínimo 6 caracteres)"
-          placeholderTextColor={theme.muted}
-          secureTextEntry
-          autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-          style={styles.input}
-          onSubmitEditing={submit}
-        />
-        {message && <Text style={styles.message}>{message}</Text>}
-        <Button
-          title={mode === 'signin' ? 'Entrar' : 'Crear cuenta'}
-          onPress={submit}
-          loading={loading}
-          disabled={!email.trim() || password.length < 6}
-        />
-        <Button
-          title={mode === 'signin' ? '¿No tienes cuenta? Crear una' : 'Ya tengo cuenta'}
-          variant="secondary"
-          style={{ marginTop: 10 }}
-          onPress={() => {
-            setMode(mode === 'signin' ? 'signup' : 'signin');
-            setMessage(undefined);
-          }}
-        />
-      </View>
+          {!supabaseConfigured && (
+            <Note tone="danger" icon="alert-circle-outline" text="Falta configurar Supabase (EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY)." />
+          )}
+
+          {mode === 'reset' && (
+            <Text style={text.body}>Escribe tu correo y te enviamos un enlace para crear una contraseña nueva.</Text>
+          )}
+
+          <View style={styles.field}>
+            <Icon name="mail-outline" size={18} color={theme.faint} />
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder="Correo"
+              placeholderTextColor={theme.faint}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              style={styles.input}
+            />
+          </View>
+          {mode !== 'reset' && (
+            <View style={styles.field}>
+              <Icon name="lock-closed-outline" size={18} color={theme.faint} />
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Contraseña (mínimo 6 caracteres)"
+                placeholderTextColor={theme.faint}
+                secureTextEntry
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                style={styles.input}
+                onSubmitEditing={valid ? submit : undefined}
+              />
+            </View>
+          )}
+
+          {message && <Note tone={message.error ? 'danger' : 'muted'} icon={message.error ? 'alert-circle-outline' : 'mail-unread-outline'} text={message.text} />}
+
+          <Button title={cta} onPress={submit} loading={loading} disabled={!valid} />
+
+          {mode === 'signin' && (
+            <Pressable onPress={() => switchMode('reset')} style={styles.link}>
+              <Text style={styles.linkText}>¿Olvidaste tu contraseña?</Text>
+            </Pressable>
+          )}
+          <Button
+            title={mode === 'signin' ? 'Crear una cuenta' : 'Ya tengo cuenta'}
+            variant="ghost"
+            onPress={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
+          />
+        </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16, backgroundColor: theme.bg },
-  card: { width: '100%', maxWidth: 420, gap: 12 },
-  logo: { fontSize: 48, textAlign: 'center' },
-  title: { fontSize: 30, fontWeight: '800', color: theme.ink, textAlign: 'center' },
-  subtitle: { fontSize: 15, color: theme.muted, textAlign: 'center', marginBottom: 12, lineHeight: 21 },
-  input: {
+  wrap: { flex: 1, backgroundColor: theme.bg },
+  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 16 },
+  card: { width: '100%', maxWidth: 400, gap: 12 },
+  logo: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: theme.highlightSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.line,
-    borderRadius: 12,
-    padding: 14,
-    fontSize: 16,
-    color: theme.ink,
+    borderRadius: 14,
+    paddingHorizontal: 14,
   },
-  message: { color: theme.accent, lineHeight: 20 },
-  error: { color: theme.danger, lineHeight: 20 },
+  input: { flex: 1, paddingVertical: 14, fontSize: 16, color: theme.ink },
+  link: { alignSelf: 'center', paddingVertical: 4 },
+  linkText: { color: theme.muted, fontSize: 14, textDecorationLine: 'underline' },
 });

@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
+import { ResetPassword } from '../components/ResetPassword';
 import { theme } from '../components/ui';
 import { StoreProvider, useStore } from '../lib/store';
 
 function RootStack() {
-  const { session, authReady } = useStore();
+  const { session, authReady, recovering, endRecovery } = useStore();
 
   if (!authReady) {
     return (
@@ -15,10 +16,14 @@ function RootStack() {
     );
   }
 
+  if (recovering && session) return <ResetPassword onDone={endRecovery} />;
+
   return (
     <Stack
       screenOptions={{
         headerStyle: { backgroundColor: theme.bg },
+        headerShadowVisible: false,
+        headerTitleStyle: { fontSize: 17, fontWeight: '700', color: theme.ink },
         headerTintColor: theme.ink,
         contentStyle: { backgroundColor: theme.bg },
         headerBackTitle: 'Atrás',
@@ -27,7 +32,8 @@ function RootStack() {
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Mi Clóset' }} />
         <Stack.Screen name="garment/edit" options={{ title: 'Prenda', presentation: 'modal' }} />
-        <Stack.Screen name="garment/outfit" options={{ title: 'Agregar desde outfit', presentation: 'modal' }} />
+        <Stack.Screen name="garment/outfit" options={{ title: 'Agregar desde fotos', presentation: 'modal' }} />
+        <Stack.Screen name="analysis/personal" options={{ title: 'Colorimetría y cuerpo' }} />
         <Stack.Screen name="look/[id]" options={{ title: 'Look' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>

@@ -1,12 +1,14 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button, Section, theme } from '../../components/ui';
+import { StyleEditor } from '../../components/StyleEditor';
+import { Button, Card, Icon, Section, text, theme } from '../../components/ui';
 import { notify } from '../../lib/dialog';
 import { pickImage, uploadImage } from '../../lib/images';
 import { useStore } from '../../lib/store';
 
 export default function ProfileScreen() {
-  const { profile, setProfilePhoto, session, signOut } = useStore();
+  const { profile, setProfilePhoto, setStyle, session, signOut, ready, insights } = useStore();
   const [saving, setSaving] = useState(false);
 
   const choose = async (source: 'camera' | 'library') => {
@@ -22,44 +24,72 @@ export default function ProfileScreen() {
     }
   };
 
+  const personal = insights.personal;
+
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Section title="Tu foto para la prueba virtual">
-        <View style={styles.photo}>
-          {profile.photoUri ? (
-            <Image source={{ uri: profile.photoUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-          ) : (
-            <Text style={styles.muted}>Aún no has subido tu foto</Text>
-          )}
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {Platform.OS !== 'web' && (
+        <Card style={styles.photoCard}>
+          <View style={styles.photo}>
+            {profile.photoUri ? (
+              <Image source={{ uri: profile.photoUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            ) : (
+              <Icon name="person-outline" size={40} color={theme.faint} />
+            )}
+          </View>
+          <View style={{ flex: 1, gap: 10 }}>
+            <Text style={text.muted}>
+              Cuerpo completo, de frente, buena luz, fondo sencillo y brazos un poco separados del cuerpo. Solo se usa cuando
+              pides «Probármelo».
+            </Text>
+            {Platform.OS !== 'web' && (
+              <Button title="Cámara" icon="camera-outline" variant="secondary" small loading={saving} onPress={() => choose('camera')} />
+            )}
             <Button
-              title="📷 Cámara"
+              title={profile.photoUri ? 'Cambiar foto' : 'Subir foto'}
+              icon={Platform.OS === 'web' ? 'cloud-upload-outline' : 'images-outline'}
               variant="secondary"
-              style={{ flex: 1 }}
+              small
               loading={saving}
-              onPress={() => choose('camera')}
+              onPress={() => choose('library')}
             />
-          )}
-          <Button
-            title={Platform.OS === 'web' ? '📷 Subir o tomar foto' : '🖼️ Galería'}
-            variant="secondary"
-            style={{ flex: 1 }}
-            loading={saving}
-            onPress={() => choose('library')}
-          />
-        </View>
-        <Text style={[styles.muted, { marginTop: 12 }]}>
-          Consejos: cuerpo completo, de frente, buena luz, fondo sencillo, ropa ajustada y brazos ligeramente separados
-          del cuerpo. Tu foto se guarda de forma privada en tu cuenta y solo se envía al generador de imágenes cuando
-          pides una prueba virtual.
-        </Text>
+          </View>
+        </Card>
+      </Section>
+
+      <Section title="Colorimetría y tipo de cuerpo">
+        <Card onPress={() => router.push('/analysis/personal')}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={styles.iconBadge}>
+              <Icon name="color-palette-outline" size={20} color={theme.highlight} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={text.h3}>
+                {personal?.colorimetry?.season ?? (personal?.body ? personal.body.label : 'Descubre tu paleta y tu silueta')}
+              </Text>
+              <Text style={text.small}>
+                {personal
+                  ? [personal.colorimetry && `Subtono ${personal.colorimetry.undertone}`, personal.body?.label].filter(Boolean).join(' · ')
+                  : 'Con unas fotos y tus medidas'}
+              </Text>
+            </View>
+            <Icon name="chevron-forward" size={18} color={theme.faint} />
+          </View>
+        </Card>
+      </Section>
+
+      <Section title="Mi estilo">
+        <Card>{ready && <StyleEditor value={profile.style ?? {}} onSave={setStyle} />}</Card>
       </Section>
 
       <Section title="Cuenta">
-        <Text style={[styles.muted, { marginBottom: 10 }]}>{session?.user.email}</Text>
-        <Button title="Cerrar sesión" variant="secondary" onPress={signOut} />
+        <Card style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Icon name="mail-outline" size={18} color={theme.muted} />
+            <Text style={text.body}>{session?.user.email}</Text>
+          </View>
+          <Button title="Cerrar sesión" icon="log-out-outline" variant="ghost" onPress={signOut} />
+        </Card>
       </Section>
     </ScrollView>
   );
@@ -67,14 +97,22 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   page: { padding: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  photoCard: { flexDirection: 'row', gap: 14 },
   photo: {
-    height: 420,
-    borderRadius: 18,
+    width: 120,
+    height: 170,
+    borderRadius: 14,
     backgroundColor: theme.accentSoft,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
   },
-  muted: { color: theme.muted, fontSize: 14, lineHeight: 20 },
+  iconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.highlightSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

@@ -1,22 +1,23 @@
 import * as Location from 'expo-location';
+import type { IconName } from '../components/ui';
 import type { WeatherSnapshot } from './types';
 
-const DESCRIPTIONS: [number, string, string][] = [
-  [0, 'Despejado', '☀️'],
-  [3, 'Parcialmente nublado', '⛅'],
-  [48, 'Niebla', '🌫️'],
-  [57, 'Llovizna', '🌦️'],
-  [67, 'Lluvia', '🌧️'],
-  [77, 'Nieve', '❄️'],
-  [82, 'Chubascos', '🌧️'],
-  [86, 'Nevadas', '🌨️'],
-  [99, 'Tormenta', '⛈️'],
+const DESCRIPTIONS: [number, string, IconName][] = [
+  [0, 'Despejado', 'sunny-outline'],
+  [3, 'Parcialmente nublado', 'partly-sunny-outline'],
+  [48, 'Niebla', 'cloudy-outline'],
+  [57, 'Llovizna', 'rainy-outline'],
+  [67, 'Lluvia', 'rainy-outline'],
+  [77, 'Nieve', 'snow-outline'],
+  [82, 'Chubascos', 'rainy-outline'],
+  [86, 'Nevadas', 'snow-outline'],
+  [99, 'Tormenta', 'thunderstorm-outline'],
 ];
 
-/** Descripción del código WMO que entrega Open-Meteo. */
-export function describeWeather(code: number): { label: string; emoji: string } {
-  const [, label, emoji] = DESCRIPTIONS.find(([max]) => code <= max) ?? DESCRIPTIONS[DESCRIPTIONS.length - 1];
-  return { label, emoji };
+/** Descripción e ícono del código WMO que entrega Open-Meteo. */
+export function describeWeather(code: number): { label: string; icon: IconName } {
+  const [, label, icon] = DESCRIPTIONS.find(([max]) => code <= max) ?? DESCRIPTIONS[DESCRIPTIONS.length - 1];
+  return { label, icon };
 }
 
 /**

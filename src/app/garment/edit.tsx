@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Button, Chip, Row, Section, theme } from '../../components/ui';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button, Chip, Icon, Note, Row, Section, theme, Toggle } from '../../components/ui';
 import { analyzePhoto, cutoutGarment, type DetectedItem } from '../../lib/api';
 import { CATEGORIES, COLORS, SEASONS, STYLES, WARMTH } from '../../lib/catalog';
 import { confirm, notify } from '../../lib/dialog';
@@ -57,7 +57,7 @@ export default function EditGarment() {
     try {
       const [item] = await analyzePhoto(path, 'single');
       applyDetection(item);
-      setAiNote('✨ Completé los datos automáticamente. Revísalos antes de guardar.');
+      setAiNote('Completé los datos automáticamente. Revísalos antes de guardar.');
     } catch (e) {
       setAiNote(`No pude detectar la prenda automáticamente: ${(e as Error).message}`);
     } finally {
@@ -169,10 +169,11 @@ export default function EditGarment() {
       </Pressable>
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
         {Platform.OS !== 'web' && (
-          <Button title="📷 Cámara" variant="secondary" style={{ flex: 1 }} onPress={() => choosePhoto('camera')} />
+          <Button title="Cámara" icon="camera-outline" variant="secondary" style={{ flex: 1 }} onPress={() => choosePhoto('camera')} />
         )}
         <Button
-          title={Platform.OS === 'web' ? '📷 Subir o tomar foto' : '🖼️ Galería'}
+          title={Platform.OS === 'web' ? 'Subir o tomar foto' : 'Galería'}
+          icon={Platform.OS === 'web' ? 'camera-outline' : 'images-outline'}
           variant="secondary"
           style={{ flex: 1 }}
           onPress={() => choosePhoto('library')}
@@ -181,22 +182,23 @@ export default function EditGarment() {
       </View>
       {imagePath && (
         <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
-          <Button title="✨ Recortar fondo" variant="secondary" style={{ flex: 1 }} onPress={cutout} disabled={!!busy} />
+          <Button title="Recortar fondo" icon="cut-outline" variant="ghost" small style={{ flex: 1 }} onPress={cutout} disabled={!!busy} />
           {originalPath ? (
-            <Button title="Usar foto original" variant="secondary" style={{ flex: 1 }} onPress={useOriginal} disabled={!!busy} />
+            <Button title="Ver original" icon="arrow-undo-outline" variant="ghost" small style={{ flex: 1 }} onPress={useOriginal} disabled={!!busy} />
           ) : (
-            <Button title="🔍 Detectar con IA" variant="secondary" style={{ flex: 1 }} onPress={() => detect(imagePath)} disabled={!!busy} />
+            <Button title="Detectar con IA" icon="scan-outline" variant="ghost" small style={{ flex: 1 }} onPress={() => detect(imagePath)} disabled={!!busy} />
           )}
         </View>
       )}
-      {aiNote ? (
-        <Text style={styles.hint}>{aiNote}</Text>
-      ) : (
-        <Text style={styles.hint}>
-          Sube la foto y la IA llena los datos sola. «Recortar fondo» crea una foto limpia tipo catálogo, ideal para la
-          prueba virtual; siempre puedes volver a la original.
-        </Text>
-      )}
+      <View style={{ marginBottom: 20 }}>
+        <Note
+          icon={aiNote ? 'sparkles-outline' : 'information-circle-outline'}
+          text={
+            aiNote ??
+            'Sube la foto y la IA llena los datos sola. «Recortar fondo» crea una foto limpia tipo catálogo, ideal para la prueba virtual; siempre puedes volver a la original.'
+          }
+        />
+      </View>
 
       <Section title="Nombre">
         <TextInput
@@ -211,7 +213,7 @@ export default function EditGarment() {
       <Section title="Tipo">
         <Row>
           {CATEGORIES.map((c) => (
-            <Chip key={c.key} label={`${c.emoji} ${c.label}`} selected={category === c.key} onPress={() => setCategory(c.key)} />
+            <Chip key={c.key} label={c.label} selected={category === c.key} onPress={() => setCategory(c.key)} />
           ))}
         </Row>
       </Section>
@@ -257,15 +259,19 @@ export default function EditGarment() {
       </Section>
 
       <View style={styles.favRow}>
-        <Text style={{ fontSize: 16, color: theme.ink }}>★ Favorita</Text>
-        <Switch value={favorite} onValueChange={setFavorite} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Icon name={favorite ? 'star' : 'star-outline'} size={18} color={favorite ? theme.highlight : theme.muted} />
+          <Text style={{ fontSize: 16, color: theme.ink }}>Favorita</Text>
+        </View>
+        <Toggle value={favorite} onValueChange={setFavorite} />
       </View>
 
-      <Button title="Guardar" onPress={save} loading={saving} disabled={!!busy} />
+      <Button title="Guardar" icon="checkmark" onPress={save} loading={saving} disabled={!!busy} />
       {existing && (
         <>
           <Button
-            title="Lo usé hoy ✓"
+            title="Lo usé hoy"
+            icon="checkmark-circle-outline"
             variant="secondary"
             style={{ marginTop: 12 }}
             onPress={async () => {
@@ -277,7 +283,7 @@ export default function EditGarment() {
               }
             }}
           />
-          <Button title="Eliminar prenda" variant="danger" onPress={remove} style={{ marginTop: 12 }} />
+          <Button title="Eliminar prenda" icon="trash-outline" variant="danger" onPress={remove} style={{ marginTop: 12 }} />
         </>
       )}
     </ScrollView>
@@ -294,14 +300,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 12,
   },
-  hint: { color: theme.muted, fontSize: 13, marginBottom: 20, lineHeight: 18 },
   busy: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(31,27,22,0.55)',
+    backgroundColor: 'rgba(26,23,20,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,

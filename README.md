@@ -8,11 +8,11 @@ Funciona en el navegador del **computador** y del **celular**, con los mismos da
 
 | Pestaña | Para qué |
 | --- | --- |
-| **Mi clóset** | Sube la foto de una prenda y la IA la etiqueta sola (tipo, color, ocasiones, temporada, abrigo). Con «Desde outfit» subes una foto tuya de cuerpo entero y detecta cada prenda por separado, de arriba a abajo: cada capa superior (abrigo, suéter, camisa debajo), la parte inferior, las medias, los zapatos y los accesorios. «Recortar fondo» crea una foto limpia tipo catálogo. |
-| **Combinar** | Eliges a dónde vas y el día. La app consulta el pronóstico de tu ubicación (Open-Meteo, gratis) y te propone hasta 5 looks distintos, explicando por qué. |
+| **Clóset** | Búsqueda y filtros. **Desde fotos:** subes hasta 8 fotos (tuyas con outfits o de ropa extendida) y la IA detecta todas las prendas sin repetir las que salen en varias: cada capa superior, la parte inferior, las medias, los zapatos y los accesorios. Cada una queda recortada (foto limpia tipo catálogo) y etiquetada. |
+| **Combinar** | **Tu estilista:** describes la ocasión y una IA con criterio de estilista propone 3 looks completos *solo con tu ropa*, según el clima del día, tu estilo, tu colorimetría y tu tipo de cuerpo; explica por qué funciona cada uno, da consejos, dice qué evitar y qué te falta. Debajo, sugerencias rápidas por reglas. |
 | **Looks** | Tus combinaciones guardadas, con la imagen de la prueba virtual. "Lo usé hoy" evita que te repita las mismas prendas. |
-| **Estadísticas** | Qué prendas usas más, cuáles nunca, la ropa abandonada (más de 90 días sin usar) y la distribución por tipo y color. |
-| **Mi foto** | Tu foto de cuerpo completo para la prueba virtual y tu cuenta. |
+| **Análisis** | Uso del clóset (más usadas, olvidadas), **depuración** (qué prendas sacar o revisar por poco uso, colorimetría, tipo de cuerpo, repetidas o estilo, con botón para sacarlas) y **compras sugeridas** (prendas nuevas que te favorecen y combinan con lo que tienes). |
+| **Perfil** | Foto para la prueba virtual, **colorimetría y tipo de cuerpo** (con 1 a 4 fotos y tus medidas: estación de 12, subtono, contraste, paleta, neutros, colores a evitar, metales y siluetas que te favorecen), tu estilo y tu cuenta (con recuperación de contraseña). |
 
 ### Cómo decide las combinaciones
 
@@ -29,6 +29,16 @@ Funciona en el navegador del **computador** y del **celular**, con los mismos da
 - `api/analyze.ts` envía la foto a un modelo de visión de OpenAI (`gpt-5.4-mini` por defecto, configurable con `OPENAI_VISION_MODEL`). La respuesta usa un esquema estricto con las mismas categorías, colores y ocasiones de la app, y sirve para prellenar el formulario.
 - `api/cutout.ts` genera con `gpt-image-2` una foto limpia de la prenda sobre fondo blanco, ya sea de una foto suelta o extrayéndola de un outfit. La foto original se conserva y siempre puedes volver a ella.
 - Cada «Lo usé hoy» queda en la tabla `wear_log`, que es la base de las estadísticas.
+
+### Estilista con IA
+
+`api/stylist.ts` envía al modelo (`gpt-5.5` por defecto, configurable con `OPENAI_STYLIST_MODEL`) hasta 60 prendas con su foto en baja resolución, su historial de uso y el perfil de estilo, junto con la ocasión, el clima y la temporada. La respuesta tiene esquema estricto y se valida (`server/stylist.ts`): solo se aceptan ids de prendas que existen. El estilista evita lo que usaste en los últimos 3 días y, cuando encaja, rescata ropa abandonada.
+
+### Colorimetría, tipo de cuerpo, depuración y compras
+
+- `api/personal.ts`: colorimetría con `gpt-5.5` a partir de las fotos (sistema de 12 estaciones) y tipo de cuerpo calculado con las medidas (`src/lib/body.ts`, con pruebas) más recomendaciones de siluetas. Se guarda en `profiles.insights.personal`.
+- `api/wardrobe.ts` (`kind: audit | shopping`): depuración del clóset y compras sugeridas. Usa las fotos del clóset (URLs firmadas de 15 minutos, así OpenAI las descarga directamente), el historial de uso, el estilo y el análisis personal. Las respuestas se validan (`server/wardrobe.ts`) y se guardan en `profiles.insights`.
+- Si OpenAI no logra descargar alguna foto, la consulta se repite solo con las descripciones (`withImageFallback`).
 
 ### Prueba virtual ("cómo me vería")
 

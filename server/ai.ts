@@ -31,6 +31,23 @@ const schema = {
   properties: { items: { type: 'array', items: itemSchema } },
 } as const;
 
+/** Varias fotos: cada prenda dice en qué foto (1..N) se ve mejor, para recortarla de ahí. */
+const multiSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        ...itemSchema,
+        required: [...itemSchema.required, 'photo'],
+        properties: { ...itemSchema.properties, photo: { type: 'integer', description: 'Número de la foto (desde 1) donde mejor se ve.' } },
+      },
+    },
+  },
+} as const;
+
 const COLOR_GUIDE = COLORS.map((c) => `${c.key} (${c.label})`).join(', ');
 
 const OUTFIT_GUIDE = `La foto muestra a una persona con un outfit completo (o la ropa extendida). Devuelve un item por CADA prenda, calzado y accesorio, aunque solo se vea una parte. Recorre el cuerpo de arriba a abajo para no omitir nada:
@@ -41,6 +58,10 @@ const OUTFIT_GUIDE = `La foto muestra a una persona con un outfit completo (o la
 5. Calzado.
 6. Accesorios: cinturón, bolso, reloj, pulseras, collares, bufanda, corbata.
 No inventes prendas que no se ven y no dupliques una misma prenda.`;
+
+const MULTI_GUIDE = `
+
+Recibes VARIAS fotos de la misma persona o de su ropa. Lista cada prenda única UNA sola vez aunque aparezca en varias fotos (misma prenda = mismo tipo, color, estampado y detalles). En photo indica el número de la foto donde mejor y más completa se ve. En description describe la prenda como se ve en ESA foto.`;
 
 const instructions = (mode: DetectMode) => `Eres un estilista profesional catalogando el clóset de una persona.
 ${mode === 'single' ? 'La foto muestra UNA prenda o accesorio. Devuelve exactamente un item.' : OUTFIT_GUIDE}
@@ -54,24 +75,38 @@ Reglas para cada item:
 - warmth: 1 = ligera (calor), 2 = media, 3 = abrigada (frío).
 - description: en inglés, tan precisa que permita encontrar y recrear exactamente esa prenda: tipo, color, tela, estampado, detalles y en qué parte de la foto está (p. ej. "worn under the blazer, only the collar is visible").`;
 
-export async function detectGarments(bytes: Buffer, mime: string, mode: DetectMode): Promise<unknown[]> {
+export type Photo = { bytes: Buffer; mime: string };
+export type DetectedItem = Record<string, unknown> & { photo: number };
+
+/**
+ * Detecta las prendas de una o varias fotos. Con varias fotos, cada prenda
+ * aparece una sola vez aunque salga en varias, con el número de la foto
+ * (desde 0) donde mejor se ve.
+ */
+export async function detectGarments(photos: Photo[], mode: DetectMode): Promise<DetectedItem[]> {
+  const multi = mode === 'outfit' && photos.length > 1;
+  const content: OpenAI.Responses.ResponseInputContent[] = [
+    { type: 'input_text', text: multi ? `Analiza estas ${photos.length} fotos, numeradas desde 1.` : 'Analiza esta foto.' },
+  ];
+  photos.forEach((p, i) => {
+    if (multi) content.push({ type: 'input_text', text: `Foto ${i + 1}:` });
+    content.push({ type: 'input_image', image_url: `data:${p.mime};base64,${p.bytes.toString('base64')}`, detail: 'high' });
+  });
+
   const openai = new OpenAI();
   const res = await openai.responses.create({
     model: process.env.OPENAI_VISION_MODEL || 'gpt-5.4-mini',
-    instructions: instructions(mode),
-    input: [
-      {
-        role: 'user',
-        content: [
-          { type: 'input_text', text: 'Analiza esta foto.' },
-          { type: 'input_image', image_url: `data:${mime};base64,${bytes.toString('base64')}`, detail: 'high' },
-        ],
-      },
-    ],
-    text: { format: { type: 'json_schema', name: 'garments', schema, strict: true } },
+    instructions: instructions(mode) + (multi ? MULTI_GUIDE : ''),
+    input: [{ role: 'user', content }],
+    text: { format: { type: 'json_schema', name: 'garments', schema: multi ? multiSchema : schema, strict: true } },
   });
-  const { items } = JSON.parse(res.output_text) as { items: unknown[] };
-  return mode === 'single' ? items.slice(0, 1) : items;
+  const { items } = JSON.parse(res.output_text) as { items: (Record<string, unknown> & { photo?: number })[] };
+  const out = items.map((i) => ({
+    ...i,
+    // El modelo numera desde 1; devolvemos el índice desde 0 y lo acotamos.
+    photo: multi ? Math.min(photos.length - 1, Math.max(0, Math.round(Number(i.photo) || 1) - 1)) : 0,
+  }));
+  return mode === 'single' ? out.slice(0, 1) : out;
 }
 
 export async function cutoutImage(bytes: Buffer, mime: string, description: string): Promise<Buffer> {

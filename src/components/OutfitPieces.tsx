@@ -1,5 +1,4 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { CATEGORIES } from '../lib/catalog';
 import type { Garment } from '../lib/types';
 import { theme } from './ui';
 
@@ -14,7 +13,7 @@ export function OutfitPieces({ garments, size = 84 }: { garments: Garment[]; siz
         <View key={g.id} style={{ width: size }}>
           <Image source={{ uri: g.imageUri }} style={[styles.img, { width: size, height: size * 1.2 }]} />
           <Text numberOfLines={1} style={styles.caption}>
-            {CATEGORIES.find((c) => c.key === g.category)?.emoji} {g.name}
+            {g.name}
           </Text>
         </View>
       ))}
@@ -24,6 +23,6 @@ export function OutfitPieces({ garments, size = 84 }: { garments: Garment[]; siz
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  img: { borderRadius: 10, backgroundColor: theme.accentSoft },
-  caption: { fontSize: 11, color: theme.muted, marginTop: 4 },
+  img: { borderRadius: 12, backgroundColor: theme.accentSoft },
+  caption: { fontSize: 11, color: theme.muted, marginTop: 5 },
 });

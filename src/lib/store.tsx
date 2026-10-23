@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { deleteImages, signedUrls } from './images';
 import type { Wear } from './stats';
 import { supabase } from './supabase';
-import type { EventType, Garment, Profile, SavedLook } from './types';
+import type { EventType, Garment, Insights, Profile, SavedLook, StyleProfile } from './types';
 
 type GarmentRow = {
   id: string;
@@ -71,12 +71,19 @@ type Store = {
   wears: Wear[];
   saveGarment: (input: GarmentInput, id?: string) => Promise<void>;
   removeGarment: (id: string) => Promise<void>;
-  createLook: (garmentIds: string[], event: EventType) => Promise<string>;
+  createLook: (garmentIds: string[], event: EventType, note?: string) => Promise<string>;
   reloadLook: (id: string) => Promise<void>;
   removeLook: (id: string) => Promise<void>;
   markWorn: (garmentIds: string[]) => Promise<void>;
   setProfilePhoto: (path: string) => Promise<void>;
+  setStyle: (style: StyleProfile) => Promise<void>;
+  /** Colorimetría, tipo de cuerpo, auditoría y compras (los calcula el servidor). */
+  insights: Insights;
+  setInsights: (patch: Partial<Insights>) => void;
   signOut: () => Promise<void>;
+  /** true al abrir el enlace de recuperación de contraseña: hay que pedir la nueva. */
+  recovering: boolean;
+  endRecovery: () => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -94,13 +101,14 @@ async function fetchUserData() {
   const [g, l, p, w] = await Promise.all([
     supabase.from('garments').select('*').order('created_at', { ascending: false }),
     supabase.from('looks').select('*').order('created_at', { ascending: false }),
-    supabase.from('profiles').select('photo_path').maybeSingle(),
+    supabase.from('profiles').select('photo_path, style, insights').maybeSingle(),
     supabase.from('wear_log').select('garment_id, worn_on'),
   ]);
   const wRows = check(w) as { garment_id: string; worn_on: string }[];
   const gRows = check(g) as GarmentRow[];
   const lRows = check(l) as LookRow[];
-  const photoPath = (check(p) as { photo_path: string | null } | null)?.photo_path ?? undefined;
+  const pRow = check(p) as { photo_path: string | null; style: StyleProfile | null; insights: Insights | null } | null;
+  const photoPath = pRow?.photo_path ?? undefined;
   const urls = await signedUrls([
     ...gRows.map((r) => r.image_path),
     ...lRows.map((r) => r.tryon_path ?? ''),
@@ -109,32 +117,37 @@ async function fetchUserData() {
   return {
     garments: gRows.map((r) => toGarment(r, urls)),
     looks: lRows.map((r) => toLook(r, urls)),
-    profile: { photoPath, photoUri: photoPath ? urls.get(photoPath) : undefined } as Profile,
+    profile: { photoPath, photoUri: photoPath ? urls.get(photoPath) : undefined, style: pRow?.style ?? {} } as Profile,
     wears: wRows.map((r) => ({ garmentId: r.garment_id, wornOn: r.worn_on })),
+    insights: pRow?.insights ?? {},
   };
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const [ready, setReady] = useState(false);
   const [garments, setGarments] = useState<Garment[]>([]);
   const [looks, setLooks] = useState<SavedLook[]>([]);
   const [profile, setProfile] = useState<Profile>({});
   const [wears, setWears] = useState<Wear[]>([]);
+  const [insights, setInsightsState] = useState<Insights>({});
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setAuthReady(true);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
       if (!s) {
         setGarments([]);
         setLooks([]);
         setProfile({});
         setWears([]);
+        setInsightsState({});
         setReady(false);
       }
     });
@@ -151,6 +164,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setLooks(d.looks);
         setProfile(d.profile);
         setWears(d.wears);
+        setInsightsState(d.insights);
       })
       .catch((e) => console.warn('No se pudieron cargar los datos', e))
       .finally(() => setReady(true));
@@ -164,11 +178,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       session,
       authReady,
+      recovering,
+      endRecovery: () => setRecovering(false),
       ready,
       garments,
       looks,
       profile,
       wears,
+      insights,
+      setInsights: (patch) => setInsightsState((i) => ({ ...i, ...patch })),
 
       saveGarment: async (input, id) => {
         const row = {
@@ -211,9 +229,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setLooks((ls) => ls.filter((l) => !l.garmentIds.includes(id)));
       },
 
-      createLook: async (garmentIds, event) => {
+      createLook: async (garmentIds, event, note) => {
         const row = check(
-          await supabase.from('looks').insert({ garment_ids: garmentIds, event }).select().single(),
+          await supabase.from('looks').insert({ garment_ids: garmentIds, event, note: note ?? null }).select().single(),
         ) as LookRow;
         setLooks((ls) => [toLook(row, new Map()), ...ls]);
         return row.id;
@@ -259,14 +277,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         );
         const urls = await signedUrls([path]);
         if (profile.photoPath && profile.photoPath !== path) deleteImages([profile.photoPath]);
-        setProfile({ photoPath: path, photoUri: urls.get(path) });
+        setProfile((p) => ({ ...p, photoPath: path, photoUri: urls.get(path) }));
+      },
+
+      setStyle: async (style) => {
+        check(
+          await supabase.from('profiles').upsert({ user_id: userId, style, updated_at: new Date().toISOString() }),
+        );
+        setProfile((p) => ({ ...p, style }));
       },
 
       signOut: async () => {
         await supabase.auth.signOut();
       },
     };
-  }, [session, authReady, ready, garments, looks, profile, wears, userId]);
+  }, [session, authReady, recovering, ready, garments, looks, profile, wears, insights, userId]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

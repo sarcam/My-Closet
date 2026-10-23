@@ -1,3 +1,4 @@
+import type { IconName } from '../components/ui';
 import type { Category, EventType, Season, Style, Warmth } from './types';
 
 export const CATEGORIES: { key: Category; label: string; emoji: string }[] = [
@@ -32,14 +33,14 @@ export const WARMTH: { key: Warmth; label: string }[] = [
   { key: 3, label: 'Abrigada' },
 ];
 
-export const EVENTS: { key: EventType; label: string; emoji: string; styles: Style[] }[] = [
-  { key: 'casual', label: 'Día casual', emoji: '☕', styles: ['casual'] },
-  { key: 'work', label: 'Trabajo', emoji: '💼', styles: ['business', 'formal'] },
-  { key: 'formal', label: 'Formal / Gala', emoji: '🥂', styles: ['formal'] },
-  { key: 'party', label: 'Fiesta / Noche', emoji: '🎉', styles: ['party', 'formal'] },
-  { key: 'date', label: 'Cita', emoji: '❤️', styles: ['party', 'casual', 'business'] },
-  { key: 'sport', label: 'Deporte', emoji: '🏃', styles: ['sport'] },
-  { key: 'beach', label: 'Playa / Viaje', emoji: '🏖️', styles: ['beach', 'casual'] },
+export const EVENTS: { key: EventType; label: string; emoji: string; icon: IconName; styles: Style[] }[] = [
+  { key: 'casual', label: 'Día casual', emoji: '☕', icon: 'cafe-outline', styles: ['casual'] },
+  { key: 'work', label: 'Trabajo', emoji: '💼', icon: 'briefcase-outline', styles: ['business', 'formal'] },
+  { key: 'formal', label: 'Formal / Gala', emoji: '🥂', icon: 'wine-outline', styles: ['formal'] },
+  { key: 'party', label: 'Fiesta / Noche', emoji: '🎉', icon: 'sparkles-outline', styles: ['party', 'formal'] },
+  { key: 'date', label: 'Cita', emoji: '❤️', icon: 'heart-outline', styles: ['party', 'casual', 'business'] },
+  { key: 'sport', label: 'Deporte', emoji: '🏃', icon: 'barbell-outline', styles: ['sport'] },
+  { key: 'beach', label: 'Playa / Viaje', emoji: '🏖️', icon: 'sunny-outline', styles: ['beach', 'casual'] },
 ];
 
 export type ColorDef = { key: string; label: string; hex: string; neutral: boolean };
@@ -69,3 +70,5 @@ export const colorDef = (key: string): ColorDef =>
   COLORS.find((c) => c.key === key) ?? COLORS[COLORS.length - 1];
 
 export const eventDef = (key: EventType) => EVENTS.find((e) => e.key === key) ?? EVENTS[0];
+
+export const categoryDef = (key: Category) => CATEGORIES.find((c) => c.key === key) ?? CATEGORIES[0];

@@ -69,7 +69,73 @@ export type SavedLook = {
   note?: string;
 };
 
+/** Preferencias de estilo que usa el estilista con IA. Todo es opcional. */
+export type StyleProfile = {
+  /** Para quién es la ropa: guía cortes y sugerencias. */
+  wear?: 'masculino' | 'femenino' | 'neutro';
+  vibes?: string[];
+  favorColors?: string[];
+  avoidColors?: string[];
+  fit?: 'ajustado' | 'regular' | 'holgado';
+  notes?: string;
+};
+
 export type Profile = {
   photoPath?: string;
   photoUri?: string;
+  style?: StyleProfile;
 };
+
+export type ColorSwatch = { name: string; hex: string };
+
+/** Colorimetría y tipo de cuerpo (pestaña Perfil → Análisis personal). */
+export type PersonalAnalysis = {
+  photoPaths: string[];
+  measurements: import('./body').Measurements;
+  body?: {
+    shape: import('./body').BodyShape;
+    label: string;
+    description: string;
+    /** Siluetas, cortes y prendas que favorecen. */
+    favors: string[];
+    avoid: string[];
+  };
+  colorimetry?: {
+    season: string;
+    undertone: string;
+    contrast: string;
+    summary: string;
+    palette: ColorSwatch[];
+    neutrals: ColorSwatch[];
+    avoid: ColorSwatch[];
+    metals: string;
+  };
+  updatedAt: string;
+};
+
+export type AuditReason = 'poco_uso' | 'colorimetria' | 'tipo_cuerpo' | 'repetida' | 'estilo';
+
+/** Auditoría del clóset: prendas que conviene sacar o revisar. */
+export type ClosetAudit = {
+  summary: string;
+  items: { garmentId: string; verdict: 'sacar' | 'revisar'; reasons: AuditReason[]; explanation: string }[];
+  createdAt: string;
+};
+
+/** Compras sugeridas que favorecen el cuerpo y la colorimetría y llenan huecos del clóset. */
+export type ShoppingList = {
+  summary: string;
+  items: {
+    name: string;
+    category: Category;
+    colorName: string;
+    hex: string;
+    why: string;
+    priority: 'alta' | 'media' | 'baja';
+    /** Prendas del clóset con las que combina. */
+    pairsWith: string[];
+  }[];
+  createdAt: string;
+};
+
+export type Insights = { personal?: PersonalAnalysis; audit?: ClosetAudit; shopping?: ShoppingList };

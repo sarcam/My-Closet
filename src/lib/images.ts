@@ -22,6 +22,18 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+/** Elige varias fotos de la galería a la vez (en la web abre el selector de archivos). */
+export async function pickImages(limit: number): Promise<string[]> {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    quality: 0.9,
+    allowsMultipleSelection: true,
+    selectionLimit: limit,
+  });
+  if (result.canceled) return [];
+  return result.assets.slice(0, limit).map((a) => a.uri);
+}
+
 /** Reduce la foto a JPEG y la sube a la carpeta privada del usuario. Devuelve la ruta. */
 export async function uploadImage(uri: string, prefix: string, maxSide = 1280): Promise<string> {
   const ctx = ImageManipulator.manipulate(uri);
@@ -41,7 +53,7 @@ export async function uploadImage(uri: string, prefix: string, maxSide = 1280): 
   return path;
 }
 
-const SIGNED_URL_TTL = 60 * 60 * 24; // 1 día
+const SIGNED_URL_TTL = 60 * 60 * 24 * 7; // 7 días: la app puede quedar abierta mucho tiempo
 
 /** URLs firmadas para mostrar fotos privadas. */
 export async function signedUrls(paths: string[]): Promise<Map<string, string>> {
