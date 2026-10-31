@@ -23,3 +23,4 @@ videos/*/fotos_raw/
 # Clips a cámara derivados del material en bruto (se regeneran con voz/build_voz.py)
 videos/*/comp/assets/voz/*.mp4
 __pycache__/
+videos/*/comp_limpio/.hyperframes/
