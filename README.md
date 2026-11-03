@@ -88,6 +88,10 @@ En el celular puedes usar **Compartir → Agregar a pantalla de inicio** (iPhone
 
 Cada vez que se haga un cambio en la rama principal de GitHub, Vercel la vuelve a publicar automáticamente.
 
+## Mantener Supabase activo
+
+En el plan gratuito, Supabase pausa el proyecto tras una semana sin actividad. Una tarea programada de Vercel (`crons` en `vercel.json`) llama a `api/keepalive.ts` todos los días entre las 12:00 y las 12:59 UTC; esa función hace una consulta mínima a la base de datos y así evita la pausa. Solo responde a Vercel: exige la variable `CRON_SECRET`, que Vercel envía automáticamente. Puedes ver cada ejecución en Vercel → Settings → Cron Jobs → View Logs.
+
 ## Desarrollo local
 
 ```bash

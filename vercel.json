@@ -3,7 +3,20 @@
   "buildCommand": "npx expo export --platform web",
   "outputDirectory": "dist",
   "functions": {
-    "api/*.ts": { "maxDuration": 300 }
+    "api/*.ts": {
+      "maxDuration": 300
+    }
   },
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/keepalive",
+      "schedule": "0 12 * * *"
+    }
+  ]
 }
