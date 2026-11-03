@@ -1,3 +1,33 @@
+# ---- Videos (HyperFrames + ffmpeg) ----
+*.mp4
+*.mov
+*.wav
+renders/
+node_modules/
+pruebas/
+*.MP4
+*.MOV
+*.m4a
+*.mp3
+!brand/voz/*.mp3
+videos/*/raw/
+videos/*/proxy/
+videos/*/work/
+videos/*/music/
+videos/*/export/
+videos/*/overlay/.hyperframes/
+videos/*/overlay/renders/
+videos/*/comp/.hyperframes/
+videos/*/audio/
+videos/*/fotos_raw/
+
+# Clips a cámara derivados del material en bruto (se regeneran con voz/build_voz.py)
+videos/*/comp/assets/voz/*.mp4
+__pycache__/
+videos/*/comp_limpio/.hyperframes/
+videos/*/comp_notas/.hyperframes/
+
+# ---- Mi Clóset (webapp) ----
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
 # dependencies
